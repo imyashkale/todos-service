@@ -22,7 +22,8 @@ logs:
 monitoring:
 	helm --kube-context minikube upgrade --install loki charts/loki -f values/loki/value-$(ENV).yaml
 	helm --kube-context minikube upgrade --install prometheus charts/prometheus -f values/prometheus/value-$(ENV).yaml
-	helm --kube-context minikube upgrade --install grafana charts/grafana -f values/grafana/value-$(ENV).yaml
+	helm --kube-context minikube upgrade --install grafana charts/grafana -f values/grafana/value-$(ENV).yaml \
+		--set-file dashboards.todo.todo.json=values/grafana/dashboards/todo.json
 
 deploy: build monitoring
 	minikube image load --overwrite $(IMAGE):latest
