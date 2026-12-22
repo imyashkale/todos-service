@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
+	"log"
 	"net/http"
 	"sync"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 )
 
 type Todo struct {
@@ -14,7 +17,17 @@ type Todo struct {
 }
 
 func main() {
+	r, err := newRouter(context.Background())
+	if err != nil {
+		log.Fatal(err)
+	}
 
+	if err := r.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func newRouter(ctx context.Context) (*gin.Engine, error) {
 	var mu sync.Mutex
 	todos := []Todo{
 		{
@@ -39,7 +52,37 @@ func main() {
 		},
 	}
 
+	provider, metricsHandler, err := setupMetrics(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	err = registerTodoGauge(provider, func() (active, inactive int64) {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, t := range todos {
+			if t.Active {
+				active++
+			} else {
+				inactive++
+			}
+		}
+		return active, inactive
+	})
+	if err != nil {
+		return nil, err
+	}
+
 	r := gin.New()
+
+	// Registered before the middleware so scrapes are not counted as traffic.
+	r.GET("/metrics", gin.WrapH(metricsHandler))
+
+	// Recovery runs inside otelgin so panics are recorded as 500s.
+	r.Use(
+		otelgin.Middleware(serviceName, otelgin.WithMeterProvider(provider)),
+		gin.Recovery(),
+	)
 
 	r.GET(
 		"/todo",
@@ -87,6 +130,5 @@ func main() {
 		ctx.JSON(http.StatusNotFound, gin.H{"error": "todo not found"})
 	})
 
-	r.Run()
-
+	return r, nil
 }
