@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"log"
 	"log/slog"
 	"net/http"
@@ -16,6 +17,9 @@ import (
 	"go.opentelemetry.io/contrib/bridges/otelslog"
 	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 )
+
+//go:embed index.html
+var indexHTML []byte
 
 type Todo struct {
 	Name   string `json:"name"`
@@ -103,6 +107,7 @@ func newRouter(ctx context.Context, logger *slog.Logger) (*gin.Engine, error) {
 	}
 
 	r := gin.New()
+	r.UseRawPath = true // so todo names can contain an escaped slash
 
 	// Registered before the middleware so scrapes are not counted as traffic.
 	r.GET("/metrics", gin.WrapH(metricsHandler))
@@ -113,6 +118,10 @@ func newRouter(ctx context.Context, logger *slog.Logger) (*gin.Engine, error) {
 		requestLogger(logger),
 		gin.Recovery(),
 	)
+
+	r.GET("/", func(ctx *gin.Context) {
+		ctx.Data(http.StatusOK, "text/html; charset=utf-8", indexHTML)
+	})
 
 	r.GET(
 		"/todo",
@@ -143,6 +152,26 @@ func newRouter(ctx context.Context, logger *slog.Logger) (*gin.Engine, error) {
 			ctx.JSON(http.StatusCreated, req)
 		},
 	)
+
+	r.PUT("/todo/:name", func(ctx *gin.Context) {
+		var req Todo
+		if err := ctx.ShouldBindJSON(&req); err != nil {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid todo"})
+			return
+		}
+
+		mu.Lock()
+		defer mu.Unlock()
+
+		for i, t := range todos {
+			if t.Name == ctx.Param("name") {
+				todos[i] = req
+				ctx.JSON(http.StatusOK, req)
+				return
+			}
+		}
+		ctx.JSON(http.StatusNotFound, gin.H{"error": "todo not found"})
+	})
 
 	r.DELETE("/todo/:name", func(ctx *gin.Context) {
 		name := ctx.Param("name")
