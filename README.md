@@ -17,24 +17,38 @@ Loki is on port 3100 and Prometheus on port 9090.
 ## Architecture
 
 ```mermaid
-flowchart LR
-    browser([Browser])
+flowchart TB
+    user([Browser])
 
     subgraph minikube
-        todo["todo<br/>Go + Gin, in-memory list"]
-        loki[("Loki<br/>logs")]
-        prometheus[("Prometheus<br/>metrics")]
-        grafana["Grafana"]
+        subgraph app["todo pod :8080"]
+            routes["Gin routes<br/>/ and /todo"]
+            store[("Todo list<br/>in memory")]
+            otel["OpenTelemetry<br/>logs and metrics"]
+        end
+
+        subgraph observability["Observability"]
+            loki[("Loki<br/>:3100")]
+            prometheus[("Prometheus<br/>:9090")]
+            grafana["Grafana<br/>:3000"]
+        end
     end
 
-    browser -->|"web page and /todo API"| todo
-    todo -->|"pushes request logs (OTLP)"| loki
-    prometheus -->|"scrapes /metrics every 15s"| todo
-    grafana -->|queries| loki
-    grafana -->|queries| prometheus
+    user -->|"manage todos"| app
+    routes <-->|"read / write"| store
+    routes -->|"record requests"| otel
+    otel -.->|"logs, pushed (OTLP)"| loki
+    otel -.->|"metrics, scraped every 15s"| prometheus
+    loki -.->|"logs"| grafana
+    prometheus -.->|"metrics"| grafana
+
+    classDef appStyle fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef obsStyle fill:#ffedd5,stroke:#ea580c,color:#7c2d12
+    class routes,store,otel appStyle
+    class loki,prometheus,grafana obsStyle
 ```
 
-Arrows point from the component that starts the request.
+Arrows show where data flows. Dotted arrows carry logs and metrics.
 
 | Component | What it does |
 | --- | --- |
