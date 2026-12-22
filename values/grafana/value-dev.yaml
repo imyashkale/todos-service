@@ -21,4 +21,14 @@ datasources:
         type: prometheus
         url: http://prometheus-server:9090
 
+# The dashboard itself is passed by the Makefile from values/grafana/dashboards.
+dashboardProviders:
+  dashboardproviders.yaml:
+    apiVersion: 1
+    providers:
+      - name: todo
+        type: file
+        options:
+          path: /var/lib/grafana/dashboards/todo
+
 testFramework: {enabled: false}
