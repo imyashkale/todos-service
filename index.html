@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Todos</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root {
+      --paper: #f2f5fa;
+      --ink: #15275c;
+      --faded: #5c6a92;
+      --marker: #ffe14d;
+      --alert: #a3123a;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font: 500 1.375rem/1.4 "Avenir Next", Avenir, "Segoe UI", Roboto, sans-serif;
+    }
+
+    main {
+      max-width: 38rem;
+      margin: 0 auto;
+      padding: clamp(2rem, 9vh, 5rem) 1.25rem;
+    }
+
+    h1 {
+      margin: 0 0 1.5rem;
+      font-size: 2.5rem;
+      font-weight: 700;
+      line-height: 1.1;
+      letter-spacing: -.02em;
+    }
+
+    input,
+    button {
+      font: inherit;
+      color: inherit;
+    }
+
+    :focus-visible {
+      outline: 3px solid var(--ink);
+      outline-offset: 2px;
+    }
+
+    form {
+      display: flex;
+      gap: .75rem;
+    }
+
+    form input {
+      flex: 1;
+      min-width: 0;
+      padding: .5rem .75rem;
+      background: #fff;
+      border: 2px solid var(--ink);
+      border-radius: 4px;
+    }
+
+    form input::placeholder {
+      color: var(--faded);
+    }
+
+    button {
+      cursor: pointer;
+      border: 0;
+      background: none;
+    }
+
+    form button {
+      padding: .5rem 1.25rem;
+      background: var(--ink);
+      color: #fff;
+      border-radius: 4px;
+    }
+
+    #message {
+      min-height: 1.5rem;
+      margin: .5rem 0 1rem;
+      font-size: 1rem;
+      color: var(--alert);
+    }
+
+    ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    li {
+      display: flex;
+      align-items: center;
+      gap: .75rem;
+      padding: .3rem 0;
+    }
+
+    li input[type=checkbox] {
+      flex: none;
+      width: 1.4rem;
+      height: 1.4rem;
+      margin: 0;
+      accent-color: var(--ink);
+    }
+
+    .name {
+      display: block;
+      font: inherit;
+      color: inherit;
+      resize: none;
+      overflow: hidden;
+      field-sizing: content;
+      min-width: 3rem;
+      max-width: 100%;
+      padding: .1rem .5rem;
+      border: 0;
+      border-radius: 3px;
+      background: linear-gradient(var(--marker), var(--marker)) no-repeat left / 100% 100%;
+      transition: background-size .25s;
+    }
+
+    .wrap {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .done .name {
+      background-size: 0 100%;
+      color: var(--faded);
+      text-decoration: line-through;
+    }
+
+    .delete {
+      padding: .25rem .5rem;
+      font-size: 1rem;
+      color: var(--faded);
+    }
+
+    .delete:hover {
+      color: var(--alert);
+      text-decoration: underline;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .name {
+        transition: none;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main>
+    <h1>Todos</h1>
+    <form id="add">
+      <input id="new" aria-label="New todo" placeholder="What needs doing?" autocomplete="off" required>
+      <button>Add</button>
+    </form>
+    <p id="message" role="status"></p>
+    <ul id="list"></ul>
+  </main>
+  <script>
+    const $ = id => document.getElementById(id);
+    const say = text => { $('message').textContent = text; };
+    const url = name => '/todo/' + encodeURIComponent(name);
+    let todos = [];
+
+    async function api(method, path, body) {
+      const res = await fetch(path, { method, body: body && JSON.stringify(body) });
+      if (res.status === 404) throw new Error('That todo no longer exists. The list has been refreshed.');
+      if (!res.ok) throw new Error(`The server could not save that (error ${res.status}). Try again.`);
+      return res.json();
+    }
+
+    // Run changes one at a time, so a rename finishes before a delete that follows it.
+    let queue = Promise.resolve();
+    function run(change) {
+      queue = queue.then(async () => {
+        say('');
+        try { await change(); }
+        catch (err) {
+          await load().catch(() => { });
+          say(err instanceof TypeError ? 'Cannot reach the server. Check that it is running, then try again.' : err.message);
+        }
+      });
+    }
+
+    // The API finds todos by name, so names have to be unique.
+    const taken = (name, self) => todos.some(t => t !== self && t.name === name);
+
+    function row(todo) {
+      const li = document.createElement('li');
+      const check = Object.assign(document.createElement('input'), { type: 'checkbox' });
+      const wrap = Object.assign(document.createElement('div'), { className: 'wrap' });
+      const name = Object.assign(document.createElement('textarea'), { className: 'name', rows: 1 });
+      const del = Object.assign(document.createElement('button'), { className: 'delete', textContent: 'Delete' });
+      wrap.append(name);
+      li.append(check, wrap, del);
+
+      const show = () => {
+        li.className = todo.active ? '' : 'done';
+        check.checked = !todo.active;
+        name.value = todo.name;
+        check.setAttribute('aria-label', `Done: ${todo.name}`);
+        name.setAttribute('aria-label', `Edit ${todo.name}`);
+        del.setAttribute('aria-label', `Delete ${todo.name}`);
+      };
+      const save = change => run(async () => {
+        Object.assign(todo, await api('PUT', url(todo.name), { ...todo, ...change }));
+        show();
+      });
+
+      check.onchange = () => save({ active: !check.checked });
+      name.onkeydown = e => {
+        if (e.key === 'Escape') name.value = todo.name;
+        if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); name.blur(); }
+      };
+      name.onblur = () => {
+        const next = name.value.trim().replace(/\s+/g, ' ');
+        if (!next || next === todo.name) return show();
+        if (taken(next, todo)) { show(); return say(`"${next}" is already on the list.`); }
+        save({ name: next });
+      };
+      del.onclick = () => run(async () => {
+        await api('DELETE', url(todo.name));
+        todos = todos.filter(t => t !== todo);
+        li.remove();
+        if (!todos.length) say('Nothing left to do. Add a todo above.');
+        $('new').focus();
+      });
+      show();
+      return li;
+    }
+
+    async function load() {
+      todos = (await api('GET', '/todo')).todos;
+      $('list').replaceChildren(...todos.map(row));
+      if (!todos.length) say('Nothing to do yet. Add a todo above.');
+    }
+
+    $('add').onsubmit = e => {
+      e.preventDefault();
+      const name = $('new').value.trim();
+      if (!name) return;
+      if (taken(name)) return say(`"${name}" is already on the list.`);
+      run(async () => {
+        const todo = await api('POST', '/todo', { name, active: true });
+        todos.push(todo);
+        $('list').append(row(todo));
+        $('new').value = '';
+      });
+    };
+
+    run(load);
+  </script>
+</body>
+
+</html>
