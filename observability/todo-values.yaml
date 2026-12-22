@@ -1,0 +1,28 @@
+image:
+  repository: todo
+  tag: latest
+  # The image is loaded into minikube, not pulled from a registry.
+  pullPolicy: IfNotPresent
+
+service:
+  port: 8080
+
+podAnnotations:
+  prometheus.io/scrape: "true"
+  prometheus.io/path: /metrics
+  prometheus.io/port: "8080"
+
+env:
+  # The exporter appends /v1/logs.
+  - name: OTEL_EXPORTER_OTLP_ENDPOINT
+    value: http://loki.monitoring.svc.cluster.local:3100/otlp
+
+# /metrics is the only route that is not logged or counted as traffic.
+livenessProbe:
+  httpGet:
+    path: /metrics
+    port: http
+readinessProbe:
+  httpGet:
+    path: /metrics
+    port: http

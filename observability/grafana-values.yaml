@@ -1,0 +1,43 @@
+persistence:
+  enabled: true
+  size: 1Gi
+
+# Two Grafana pods must not share the volume during an upgrade.
+deploymentStrategy:
+  type: Recreate
+  rollingUpdate: null
+
+testFramework:
+  enabled: false
+
+datasources:
+  datasources.yaml:
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        uid: prometheus
+        type: prometheus
+        access: proxy
+        url: http://prometheus-server
+        isDefault: true
+        jsonData:
+          # Matches scrape_interval in prometheus-values.yaml.
+          timeInterval: 15s
+      - name: Loki
+        uid: loki
+        type: loki
+        access: proxy
+        url: http://loki:3100
+
+# The dashboard itself is passed with --set-file, see the Makefile.
+dashboardProviders:
+  dashboardproviders.yaml:
+    apiVersion: 1
+    providers:
+      - name: default
+        orgId: 1
+        folder: ""
+        type: file
+        disableDeletion: false
+        options:
+          path: /var/lib/grafana/dashboards/default

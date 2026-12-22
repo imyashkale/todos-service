@@ -1,0 +1,16 @@
+# Only the Prometheus server. todo is found through its pod annotations by the
+# chart's built-in kubernetes-pods scrape job.
+server:
+  global:
+    scrape_interval: 15s
+  persistentVolume:
+    size: 5Gi
+
+alertmanager:
+  enabled: false
+prometheus-pushgateway:
+  enabled: false
+kube-state-metrics:
+  enabled: false
+prometheus-node-exporter:
+  enabled: false

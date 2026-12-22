@@ -1,10 +1,16 @@
 package main
 
 import (
+	"cmp"
 	"context"
-	"log"
+	"fmt"
+	"log/slog"
 	"net/http"
+	"os"
+	"os/signal"
 	"sync"
+	"syscall"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
@@ -16,18 +22,71 @@ type Todo struct {
 	Active bool   `json:"active"`
 }
 
-func main() {
-	r, err := newRouter(context.Background())
-	if err != nil {
-		log.Fatal(err)
-	}
+// Together these stay under the 10 seconds Docker allows before killing the container.
+const (
+	serverShutdownTimeout = 5 * time.Second
+	logFlushTimeout       = 3 * time.Second
+)
 
-	if err := r.Run(); err != nil {
-		log.Fatal(err)
+func main() {
+	if err := run(); err != nil {
+		// Written directly because the logger may have failed to start or
+		// already be shut down.
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 }
 
-func newRouter(ctx context.Context) (*gin.Engine, error) {
+func run() error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	logger, shutdownLogs, err := setupLogs(ctx, os.Stdout)
+	if err != nil {
+		return err
+	}
+
+	serveErr := serve(ctx, logger)
+	if serveErr != nil {
+		logger.Error("server failed", "error", serveErr)
+	}
+
+	// ctx is already cancelled after a signal, so flush with a fresh one.
+	flushCtx, cancel := context.WithTimeout(context.Background(), logFlushTimeout)
+	defer cancel()
+	if err := shutdownLogs(flushCtx); err != nil {
+		// Losing the last logs is reported but does not fail the process.
+		fmt.Fprintln(os.Stderr, "flush logs:", err)
+	}
+	return serveErr
+}
+
+// serve runs the HTTP server until it fails or ctx is cancelled, in which case
+// it lets in-flight requests finish.
+func serve(ctx context.Context, logger *slog.Logger) error {
+	r, err := newRouter(ctx, logger)
+	if err != nil {
+		return err
+	}
+
+	srv := &http.Server{Addr: ":" + cmp.Or(os.Getenv("PORT"), "8080"), Handler: r}
+	failed := make(chan error, 1)
+	go func() { failed <- srv.ListenAndServe() }()
+	logger.Info("server starting", "addr", srv.Addr)
+
+	select {
+	case err := <-failed:
+		return err
+	case <-ctx.Done():
+	}
+
+	logger.Info("server shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), serverShutdownTimeout)
+	defer cancel()
+	return srv.Shutdown(shutdownCtx)
+}
+
+func newRouter(ctx context.Context, logger *slog.Logger) (*gin.Engine, error) {
 	var mu sync.Mutex
 	todos := []Todo{
 		{
@@ -78,10 +137,11 @@ func newRouter(ctx context.Context) (*gin.Engine, error) {
 	// Registered before the middleware so scrapes are not counted as traffic.
 	r.GET("/metrics", gin.WrapH(metricsHandler))
 
-	// Recovery runs inside otelgin so panics are recorded as 500s.
+	// Recovery runs innermost so panics are recorded and logged as 500s.
 	r.Use(
 		otelgin.Middleware(serviceName, otelgin.WithMeterProvider(provider)),
-		gin.Recovery(),
+		requestLogger(logger),
+		recovery(logger),
 	)
 
 	r.GET(
