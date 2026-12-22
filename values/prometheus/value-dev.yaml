@@ -1,0 +1,31 @@
+# One Prometheus pod that scrapes only the todo app. No auth: local use only.
+server:
+  global:
+    scrape_interval: 15s
+  service:
+    servicePort: 9090
+  persistentVolume:
+    size: 2Gi
+
+# Turn off the built-in Kubernetes jobs.
+scrapeConfigs:
+  prometheus: {enabled: false}
+  kubernetes-api-servers: {enabled: false}
+  kubernetes-nodes: {enabled: false}
+  kubernetes-nodes-cadvisor: {enabled: false}
+  kubernetes-service-endpoints: {enabled: false}
+  kubernetes-service-endpoints-slow: {enabled: false}
+  prometheus-pushgateway: {enabled: false}
+  kubernetes-services: {enabled: false}
+  kubernetes-pods: {enabled: false}
+  kubernetes-pods-slow: {enabled: false}
+
+extraScrapeConfigs: |
+  - job_name: todo
+    static_configs:
+      - targets: ["todo:8080"]
+
+alertmanager: {enabled: false}
+kube-state-metrics: {enabled: false}
+prometheus-node-exporter: {enabled: false}
+prometheus-pushgateway: {enabled: false}

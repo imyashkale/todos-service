@@ -1,0 +1,24 @@
+# Local use only: anyone who can reach Grafana is an admin.
+grafana.ini:
+  auth.anonymous:
+    enabled: true
+    org_role: Admin
+
+service:
+  port: 3000
+
+datasources:
+  datasources.yaml:
+    apiVersion: 1
+    datasources:
+      - name: Loki
+        uid: loki
+        type: loki
+        url: http://loki:3100
+        isDefault: true
+      - name: Prometheus
+        uid: prometheus
+        type: prometheus
+        url: http://prometheus-server:9090
+
+testFramework: {enabled: false}

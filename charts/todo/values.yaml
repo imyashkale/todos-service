@@ -1,0 +1,4 @@
+image: todo:latest
+imagePullPolicy: IfNotPresent
+# Where request logs are pushed. Empty drops them.
+otlpEndpoint: ""

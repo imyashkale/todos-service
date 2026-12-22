@@ -1,19 +1,22 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: todo
+  name: {{ .Release.Name }}
 spec:
   replicas: 1 # todos live in memory, so replicas would not share them
   selector:
-    matchLabels: {app: todo}
+    matchLabels: {app: {{ .Release.Name }}}
   template:
     metadata:
-      labels: {app: todo}
+      labels: {app: {{ .Release.Name }}}
     spec:
       containers:
         - name: todo
-          image: todo:latest
-          imagePullPolicy: Never # loaded with "minikube image load"
+          image: {{ .Values.image }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          env:
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: {{ .Values.otlpEndpoint | quote }}
           ports:
             - containerPort: 8080
           readinessProbe:
@@ -22,8 +25,8 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: todo
+  name: {{ .Release.Name }}
 spec:
-  selector: {app: todo}
+  selector: {app: {{ .Release.Name }}}
   ports:
     - port: 8080
