@@ -45,3 +45,28 @@ A small todo API and web page written in Go, with metrics and logs you can view 
 - Todos live in memory, so they reset when the app restarts.
 - `/metrics` skips the middleware, so scrapes are not counted as traffic.
 - Request logs are dropped if no OTLP endpoint is set.
+
+## Run on minikube
+
+You need Docker, minikube, Helm and kubectl, with minikube already running (`minikube start`).
+
+Build the image and install the app, Loki, Prometheus and Grafana:
+
+```sh
+make deploy
+```
+
+Then forward the services to your machine. This runs until you press Ctrl+C:
+
+```sh
+make forward
+```
+
+| Service    | URL                     |
+| ---------- | ----------------------- |
+| Todo app   | <http://localhost:8080> |
+| Grafana    | <http://localhost:3000> |
+| Prometheus | <http://localhost:9090> |
+| Loki (API) | <http://localhost:3100> |
+
+If port 8080 is taken, choose another for the app with `make forward PORT=8081`.
