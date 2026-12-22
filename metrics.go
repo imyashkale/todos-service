@@ -17,6 +17,20 @@ import (
 
 const serviceName = "todo"
 
+// newResource describes this service in all exported telemetry.
+func newResource(ctx context.Context) (*resource.Resource, error) {
+	// WithFromEnv comes last so OTEL_SERVICE_NAME can override the default name.
+	res, err := resource.New(ctx,
+		resource.WithTelemetrySDK(),
+		resource.WithAttributes(attribute.String("service.name", serviceName)),
+		resource.WithFromEnv(),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("create resource: %w", err)
+	}
+	return res, nil
+}
+
 // setupMetrics returns a meter provider and the handler that exposes everything
 // recorded through it in the Prometheus format.
 func setupMetrics(ctx context.Context) (metric.MeterProvider, http.Handler, error) {
@@ -30,14 +44,9 @@ func setupMetrics(ctx context.Context) (metric.MeterProvider, http.Handler, erro
 		return nil, nil, fmt.Errorf("create prometheus exporter: %w", err)
 	}
 
-	// WithFromEnv comes last so OTEL_SERVICE_NAME can override the default name.
-	res, err := resource.New(ctx,
-		resource.WithTelemetrySDK(),
-		resource.WithAttributes(attribute.String("service.name", serviceName)),
-		resource.WithFromEnv(),
-	)
+	res, err := newResource(ctx)
 	if err != nil {
-		return nil, nil, fmt.Errorf("create resource: %w", err)
+		return nil, nil, err
 	}
 
 	provider := sdkmetric.NewMeterProvider(

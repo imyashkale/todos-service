@@ -3,11 +3,17 @@ package main
 import (
 	"context"
 	"log"
+	"log/slog"
 	"net/http"
+	"os"
+	"os/signal"
 	"sync"
+	"syscall"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
+	"go.opentelemetry.io/contrib/bridges/otelslog"
 	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 )
 
@@ -17,17 +23,40 @@ type Todo struct {
 }
 
 func main() {
-	r, err := newRouter(context.Background())
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	logs, err := setupLogs(ctx)
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	if err := r.Run(); err != nil {
+	r, err := newRouter(ctx, otelslog.NewLogger(serviceName, otelslog.WithLoggerProvider(logs)))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- r.Run() }()
+
+	select {
+	case err = <-serveErr:
+	case <-ctx.Done():
+	}
+
+	// Push the records still waiting in the last batch.
+	flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := logs.Shutdown(flushCtx); err != nil {
+		log.Print(err)
+	}
+
+	if err != nil {
 		log.Fatal(err)
 	}
 }
 
-func newRouter(ctx context.Context) (*gin.Engine, error) {
+func newRouter(ctx context.Context, logger *slog.Logger) (*gin.Engine, error) {
 	var mu sync.Mutex
 	todos := []Todo{
 		{
@@ -78,9 +107,10 @@ func newRouter(ctx context.Context) (*gin.Engine, error) {
 	// Registered before the middleware so scrapes are not counted as traffic.
 	r.GET("/metrics", gin.WrapH(metricsHandler))
 
-	// Recovery runs inside otelgin so panics are recorded as 500s.
+	// Recovery runs innermost so panics are recorded and logged as 500s.
 	r.Use(
 		otelgin.Middleware(serviceName, otelgin.WithMeterProvider(provider)),
+		requestLogger(logger),
 		gin.Recovery(),
 	)
 

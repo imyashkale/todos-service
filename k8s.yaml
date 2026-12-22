@@ -1,0 +1,29 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: todo
+spec:
+  replicas: 1 # todos live in memory, so replicas would not share them
+  selector:
+    matchLabels: {app: todo}
+  template:
+    metadata:
+      labels: {app: todo}
+    spec:
+      containers:
+        - name: todo
+          image: todo:latest
+          imagePullPolicy: Never # loaded with "minikube image load"
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet: {path: /metrics, port: 8080}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: todo
+spec:
+  selector: {app: todo}
+  ports:
+    - port: 8080
