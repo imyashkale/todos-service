@@ -56,7 +56,9 @@ Build the image and install the app, Loki, Prometheus and Grafana:
 make deploy
 ```
 
-Then forward the services to your machine. This runs until you press Ctrl+C:
+The image is only rebuilt when the app's sources have changed since the last deploy.
+
+Then forward the services to your machine. This prints the links below and runs until you press Ctrl+C:
 
 ```sh
 make forward
