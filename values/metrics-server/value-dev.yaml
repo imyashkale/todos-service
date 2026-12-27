@@ -1,0 +1,3 @@
+# Serves pod and node CPU/memory to "kubectl top" and HPAs.
+args:
+  - --kubelet-insecure-tls # minikube's kubelet uses a self-signed certificate

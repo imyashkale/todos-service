@@ -8,7 +8,7 @@ SOURCES := Dockerfile .dockerignore go.mod go.sum index.html $(filter-out %_test
 # Changes only when the sources do, so deploy can tell if minikube already has the image.
 TAG := $(shell shasum -a 256 $(SOURCES) | shasum -a 256 | cut -c1-12)
 
-.PHONY: build up down logs deploy monitoring forward
+.PHONY: build up down logs deploy app monitoring forward
 
 build:
 	docker build -t $(IMAGE) .
@@ -23,15 +23,22 @@ down:
 logs:
 	docker logs -f $(CONTAINER)
 
-# Install Loki, Prometheus and Grafana from the local charts, using values/*/value-$(ENV).yaml.
+# Install metrics-server, Loki, Prometheus and Grafana from the local charts, using values/*/value-$(ENV).yaml.
+# metrics-server gives "kubectl top" and HPAs their CPU and memory figures.
 monitoring:
+	helm --kube-context minikube upgrade --install metrics-server charts/metrics-server -n kube-system \
+		-f values/metrics-server/value-$(ENV).yaml
 	helm --kube-context minikube upgrade --install loki charts/loki -f values/loki/value-$(ENV).yaml
 	helm --kube-context minikube upgrade --install prometheus charts/prometheus -f values/prometheus/value-$(ENV).yaml
 	helm --kube-context minikube upgrade --install grafana charts/grafana -f values/grafana/value-$(ENV).yaml \
 		--set-file dashboards.todo.todo.json=values/grafana/dashboards/todo.json
 
+# Deploy everything: the monitoring stack and the todo app.
+deploy: monitoring app
+
+# Deploy only the todo app.
 # Build and load the image only if minikube does not have one for the current sources.
-deploy: monitoring
+app:
 	@if minikube image ls | grep -q '/$(IMAGE):$(TAG)$$'; then \
 		echo "Image $(IMAGE):$(TAG) is up to date, skipping build"; \
 	else \
@@ -39,7 +46,7 @@ deploy: monitoring
 	fi
 	helm --kube-context minikube upgrade --install todo charts/todo -f values/todo/value-$(ENV).yaml \
 		--set image=$(IMAGE):$(TAG)
-	kubectl --context minikube rollout status deployment/todo --timeout=90s
+	kubectl --context minikube -n todo rollout status deployment/todo --timeout=90s
 
 # Forward the app, Loki, Prometheus and Grafana from minikube until Ctrl+C.
 # Service names in the table are clickable in terminals that support OSC 8 links.
@@ -53,7 +60,7 @@ forward:
 	row 'Loki (API)' http://localhost:3100; \
 	echo 'Press Ctrl+C to stop.'; \
 	trap 'kill $$(jobs -p) 2>/dev/null' EXIT INT TERM; \
-	kubectl --context minikube port-forward svc/todo $(PORT):8080 >/dev/null & \
+	kubectl --context minikube -n todo port-forward svc/todo $(PORT):8080 >/dev/null & \
 	kubectl --context minikube port-forward svc/loki 3100:3100 >/dev/null & \
 	kubectl --context minikube port-forward svc/prometheus-server 9090:9090 >/dev/null & \
 	kubectl --context minikube port-forward svc/grafana 3000:3000 >/dev/null & \

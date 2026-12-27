@@ -23,7 +23,7 @@ scrapeConfigs:
 extraScrapeConfigs: |
   - job_name: todo
     static_configs:
-      - targets: ["todo:8080"]
+      - targets: ["todo.todo:8080"]
 
 alertmanager: {enabled: false}
 kube-state-metrics: {enabled: false}

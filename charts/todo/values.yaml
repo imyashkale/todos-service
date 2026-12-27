@@ -2,3 +2,12 @@ image: todo:latest
 imagePullPolicy: IfNotPresent
 # Where request logs are pushed. Empty drops them.
 otlpEndpoint: ""
+namespace: todo
+resources:
+  requests:
+    cpu: 100m # the HPA's CPU percentage is relative to this
+    memory: 64Mi
+hpa:
+  minReplicas: 1
+  maxReplicas: 3
+  cpuUtilization: 70 # average percent of the CPU request

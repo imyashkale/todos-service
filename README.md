@@ -50,7 +50,7 @@ A small todo API and web page written in Go, with metrics and logs you can view 
 
 You need Docker, minikube, Helm and kubectl, with minikube already running (`minikube start`).
 
-Build the image and install the app, Loki, Prometheus and Grafana:
+Build the image and install the app, metrics-server, Loki, Prometheus and Grafana:
 
 ```sh
 make deploy

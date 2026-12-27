@@ -1,2 +1,2 @@
 imagePullPolicy: Never # loaded with "minikube image load"
-otlpEndpoint: http://loki:3100/otlp
+otlpEndpoint: http://loki.default:3100/otlp
