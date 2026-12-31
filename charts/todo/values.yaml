@@ -1,7 +1,8 @@
 image: todo:latest
 imagePullPolicy: IfNotPresent
-# Where request logs are pushed. Empty drops them.
-otlpEndpoint: ""
+# Full URLs that request logs and traces are pushed to. Empty drops them.
+otlpLogsEndpoint: ""
+otlpTracesEndpoint: ""
 namespace: todo
 resources:
   requests:

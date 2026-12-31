@@ -4,5 +4,6 @@ metadata:
   name: {{ .Release.Name }}
   namespace: {{ .Values.namespace }}
 data:
-    OTEL_EXPORTER_OTLP_ENDPOINT: {{ .Values.otlpEndpoint | quote }}
+    OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: {{ .Values.otlpLogsEndpoint | quote }}
+    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: {{ .Values.otlpTracesEndpoint | quote }}
 

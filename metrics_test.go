@@ -8,12 +8,13 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"go.opentelemetry.io/otel/trace/noop"
 )
 
 func newTestRouter(t *testing.T) *gin.Engine {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	r, err := newRouter(t.Context(), slog.New(slog.DiscardHandler))
+	r, err := newRouter(t.Context(), slog.New(slog.DiscardHandler), noop.NewTracerProvider())
 	if err != nil {
 		t.Fatal(err)
 	}

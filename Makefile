@@ -18,17 +18,18 @@ up: build
 		-e OTEL_EXPORTER_OTLP_ENDPOINT -e OTEL_EXPORTER_OTLP_HEADERS $(IMAGE)
 
 down:
-	-docker stop $(CONTAINER)
+		-docker stop $(CONTAINER)
 
 logs:
 	docker logs -f $(CONTAINER)
 
-# Install metrics-server, Loki, Prometheus and Grafana from the local charts, using values/*/value-$(ENV).yaml.
+# Install metrics-server, Loki, Tempo, Prometheus and Grafana from the local charts, using values/*/value-$(ENV).yaml.
 # metrics-server gives "kubectl top" and HPAs their CPU and memory figures.
 monitoring:
 	helm --kube-context minikube upgrade --install metrics-server charts/metrics-server -n kube-system \
 		-f values/metrics-server/value-$(ENV).yaml
 	helm --kube-context minikube upgrade --install loki charts/loki -f values/loki/value-$(ENV).yaml
+	helm --kube-context minikube upgrade --install tempo charts/tempo -f values/tempo/value-$(ENV).yaml
 	helm --kube-context minikube upgrade --install prometheus charts/prometheus -f values/prometheus/value-$(ENV).yaml
 	helm --kube-context minikube upgrade --install grafana charts/grafana -f values/grafana/value-$(ENV).yaml \
 		--set-file dashboards.todo.todo.json=values/grafana/dashboards/todo.json
@@ -48,20 +49,22 @@ app:
 		--set image=$(IMAGE):$(TAG)
 	kubectl --context minikube -n todo rollout status deployment/todo --timeout=90s
 
-# Forward the app, Loki, Prometheus and Grafana from minikube until Ctrl+C.
+# Forward the app, Loki, Tempo, Prometheus and Grafana from minikube until Ctrl+C.
 # Service names in the table are clickable in terminals that support OSC 8 links.
 forward:
-	@row() { printf '| \033]8;;%s\033\\%s\033]8;;\033\\%*s | %-21s |\n' "$$2" "$$1" $$((10 - $${#1})) '' "$$2"; }; \
-	printf '| %-10s | %-21s |\n' Service URL; \
-	echo '| ---------- | --------------------- |'; \
+	@row() { printf '| \033]8;;%s\033\\%s\033]8;;\033\\%*s | %-21s |\n' "$$2" "$$1" $$((11 - $${#1})) '' "$$2"; }; \
+	printf '| %-11s | %-21s |\n' Service URL; \
+	echo '| ----------- | --------------------- |'; \
 	row 'Todo app' http://localhost:$(PORT); \
 	row Grafana http://localhost:3000; \
 	row Prometheus http://localhost:9090; \
 	row 'Loki (API)' http://localhost:3100; \
+	row 'Tempo (API)' http://localhost:3200; \
 	echo 'Press Ctrl+C to stop.'; \
 	trap 'kill $$(jobs -p) 2>/dev/null' EXIT INT TERM; \
 	kubectl --context minikube -n todo port-forward svc/todo $(PORT):8080 >/dev/null & \
 	kubectl --context minikube port-forward svc/loki 3100:3100 >/dev/null & \
+	kubectl --context minikube port-forward svc/tempo 3200:3200 >/dev/null & \
 	kubectl --context minikube port-forward svc/prometheus-server 9090:9090 >/dev/null & \
 	kubectl --context minikube port-forward svc/grafana 3000:3000 >/dev/null & \
 	wait

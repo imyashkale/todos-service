@@ -1,7 +1,7 @@
 {
   "uid": "todo-app",
   "title": "Todo App",
-  "description": "Todos, traffic, latency and logs for the todo app.",
+  "description": "Todos, traffic, latency, logs and traces for the todo app.",
   "tags": [
     "todo"
   ],
@@ -1430,6 +1430,55 @@
         "showLogAttributes": false,
         "wrapLogMessage": false,
         "dedupStrategy": "none"
+      }
+    },
+    {
+      "id": 23,
+      "title": "Traces",
+      "type": "row",
+      "gridPos": {
+        "x": 0,
+        "y": 55,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 24,
+      "title": "Recent traces",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 56,
+        "w": 24,
+        "h": 10
+      },
+      "description": "One trace per request. Select a trace ID to open it.",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "query": "{resource.service.name=\"todo\"}",
+          "queryType": "traceql",
+          "tableType": "traces",
+          "limit": 50,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
       }
     }
   ]

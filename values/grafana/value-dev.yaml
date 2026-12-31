@@ -16,10 +16,29 @@ datasources:
         type: loki
         url: http://loki:3100
         isDefault: true
+        jsonData:
+          derivedFields: # links a log line to its trace
+            - name: Trace
+              matcherType: label
+              matcherRegex: trace_id
+              datasourceUid: tempo
+              url: $${__value.raw} # $$ stops Grafana reading it as an environment variable
+              urlDisplayLabel: View trace
       - name: Prometheus
         uid: prometheus
         type: prometheus
         url: http://prometheus-server:9090
+      - name: Tempo
+        uid: tempo
+        type: tempo
+        url: http://tempo:3200
+        jsonData:
+          tracesToLogsV2: # links a trace to its log line
+            datasourceUid: loki
+            spanStartTimeShift: -5m
+            spanEndTimeShift: 5m
+            customQuery: true
+            query: '{service_name="todo"} | trace_id="$${__trace.traceId}"'
 
 # The dashboard itself is passed by the Makefile from values/grafana/dashboards.
 dashboardProviders:

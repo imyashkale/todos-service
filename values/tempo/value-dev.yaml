@@ -1,0 +1,4 @@
+# One Tempo pod storing traces on a local volume for 24 hours. No auth: local use only.
+persistence:
+  enabled: true
+  size: 2Gi

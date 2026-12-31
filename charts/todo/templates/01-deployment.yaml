@@ -16,11 +16,16 @@ spec:
           image: {{ .Values.image }}
           imagePullPolicy: {{ .Values.imagePullPolicy }}
           env:
-            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+            - name: OTEL_EXPORTER_OTLP_LOGS_ENDPOINT
               valueFrom:
                 configMapKeyRef:
                   name: {{ .Release.Name }} # The ConfigMap this value comes from.
-                  key: OTEL_EXPORTER_OTLP_ENDPOINT
+                  key: OTEL_EXPORTER_OTLP_LOGS_ENDPOINT
+            - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ .Release.Name }}
+                  key: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           ports:

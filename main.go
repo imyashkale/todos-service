@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"log"
 	"log/slog"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"github.com/gin-gonic/gin/binding"
 	"go.opentelemetry.io/contrib/bridges/otelslog"
 	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
+	"go.opentelemetry.io/otel/trace"
 )
 
 //go:embed index.html
@@ -35,7 +37,12 @@ func main() {
 		log.Fatal(err)
 	}
 
-	r, err := newRouter(ctx, otelslog.NewLogger(serviceName, otelslog.WithLoggerProvider(logs)))
+	traces, err := setupTraces(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	r, err := newRouter(ctx, otelslog.NewLogger(serviceName, otelslog.WithLoggerProvider(logs)), traces)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -48,10 +55,10 @@ func main() {
 	case <-ctx.Done():
 	}
 
-	// Push the records still waiting in the last batch.
+	// Push the records and spans still waiting in the last batch.
 	flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := logs.Shutdown(flushCtx); err != nil {
+	if err := errors.Join(logs.Shutdown(flushCtx), traces.Shutdown(flushCtx)); err != nil {
 		log.Print(err)
 	}
 
@@ -60,7 +67,7 @@ func main() {
 	}
 }
 
-func newRouter(ctx context.Context, logger *slog.Logger) (*gin.Engine, error) {
+func newRouter(ctx context.Context, logger *slog.Logger, traces trace.TracerProvider) (*gin.Engine, error) {
 	var mu sync.Mutex
 	todos := []Todo{
 		{
@@ -114,7 +121,8 @@ func newRouter(ctx context.Context, logger *slog.Logger) (*gin.Engine, error) {
 
 	// Recovery runs innermost so panics are recorded and logged as 500s.
 	r.Use(
-		otelgin.Middleware(serviceName, otelgin.WithMeterProvider(provider)),
+		otelgin.Middleware(serviceName, otelgin.WithMeterProvider(provider), otelgin.WithTracerProvider(traces)),
+		hideSpanPath,
 		requestLogger(logger),
 		gin.Recovery(),
 	)
