@@ -8,7 +8,7 @@ SOURCES := Dockerfile .dockerignore go.mod go.sum index.html $(filter-out %_test
 # Changes only when the sources do, so deploy can tell if minikube already has the image.
 TAG := $(shell shasum -a 256 $(SOURCES) | shasum -a 256 | cut -c1-12)
 
-.PHONY: build up down logs deploy app monitoring forward
+.PHONY: build up down logs deploy app monitoring uninstall uninstall-app uninstall-monitoring forward
 
 build:
 	docker build -t $(IMAGE) .
@@ -48,6 +48,18 @@ app:
 	helm --kube-context minikube upgrade --install todo charts/todo -f values/todo/value-$(ENV).yaml \
 		--set image=$(IMAGE):$(TAG)
 	kubectl --context minikube -n todo rollout status deployment/todo --timeout=90s
+
+# Uninstall everything: the todo app and the monitoring stack.
+uninstall: uninstall-app uninstall-monitoring
+
+# Uninstall only the todo app, including its namespace.
+uninstall-app:
+	helm --kube-context minikube uninstall todo --ignore-not-found
+
+# Uninstall only the monitoring stack. Releases that are not installed are skipped.
+uninstall-monitoring:
+	helm --kube-context minikube uninstall grafana prometheus tempo loki --ignore-not-found
+	helm --kube-context minikube uninstall metrics-server -n kube-system --ignore-not-found
 
 # Forward the app, Loki, Tempo, Prometheus and Grafana from minikube until Ctrl+C.
 # Service names in the table are clickable in terminals that support OSC 8 links.

@@ -76,3 +76,15 @@ make forward
 | Tempo (API) | <http://localhost:3200> |
 
 If port 8080 is taken, choose another for the app with `make forward PORT=8081`.
+
+To remove everything `make deploy` installed:
+
+```sh
+make uninstall
+```
+
+Use `make uninstall-monitoring` or `make uninstall-app` to remove only one part. Prometheus data is deleted with its release, but the Loki and Tempo volumes are kept, so a later deploy picks up the old logs and traces. To delete those too:
+
+```sh
+kubectl --context minikube delete pvc storage-loki-0 storage-tempo-0
+```
